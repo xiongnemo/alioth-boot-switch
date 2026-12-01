@@ -38,7 +38,7 @@ public class MainActivity extends Activity {
         box.setPadding(pad, pad, pad, pad);
 
         TextView title = new TextView(this);
-        title.setText("iOS Boot 0.2\n动的只有 boot_b（Android 不用的那个槽），和切换时分区表里 boot_a / boot_b 两项的槽位标志。"
+        title.setText("iOS Boot 0.3\n动的只有 boot_b（Android 不用的那个槽），和切换时分区表里 boot_a / boot_b 两项的槽位标志。"
                 + "文件夹：" + DIR);
         title.setTextSize(16);
         box.addView(title);
@@ -65,15 +65,21 @@ public class MainActivity extends Activity {
                 });
             }
         }));
-        box.addView(button("切换到 iOS（重启）", new Runnable() {
+        /*
+         * (0.3, 12-02) OFF again. 0.2 changed only boot_a / boot_b's flag bits; this phone's ABL (Qualcomm, UFS) also
+         * keeps the slot in every _a/_b pair's type GUIDs and the UFS boot LUN (SetActiveSlot -> SwitchPtnSlots), so it
+         * refused slot b, and its own set_active to a then swapped the GUIDs the wrong way round: nothing booted until
+         * the boot LUN's original GPT was written back (fastboot flash partition:4). A switch has to be ABL's whole one,
+         * and slot b's firmware is not there on this phone. Until that is solved: no switch here.
+         */
+        Button sw = button("切换到 iOS（停用：见说明）", new Runnable() {
             public void run() {
-                confirm("切到 b 槽并重启？\n\n只改分区表里 boot_a / boot_b 两项的槽位标志。b 槽里的加载器一启动就先切回 a，"
-                        + "所以之后不管 iOS 那边怎样，下次开机都是 Android。万一加载器没起来，引导程序试 7 次后也会自己回到 a。",
-                        "切换并重启", new Runnable() {
-                            public void run() { switchToIos(); }
-                        });
+                say("停用了。0.2 只改了槽位标志，但这台手机的引导程序还要求每对 _a/_b 分区的类型 GUID 和启动 LUN 一起换，"
+                        + "结果两个槽都起不来，最后靠写回原来的分区表才恢复。要做就得整套切换，而 b 槽的固件在这台手机上不完整。\n");
             }
-        }));
+        });
+        sw.setEnabled(false);
+        box.addView(sw);
 
         log = new TextView(this);
         log.setTypeface(Typeface.MONOSPACE);
