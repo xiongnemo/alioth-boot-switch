@@ -15,10 +15,10 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 
 /**
- * iOS Boot (0.1): the Android side of booting this port's iOS from the phone itself (Redmi K40 / POCO F3).
+ * iOS Boot (0.2): the Android side of booting this port's iOS from the phone itself (Redmi K40 / POCO F3).
  * Every action is a root shell command (Magisk su). It touches one partition, boot_b, Android's inactive boot slot:
  * a backup of it first (kept, never overwritten), the loader written into it, the backup written back.
- * Switching to slot b is not here yet: the loader that sets slot a back as it starts is still being written.
+ * 0.2: the switch to slot b (Gpt.java), then a restart: the loader in boot_b sets slot a back as it starts.
  */
 public class MainActivity extends Activity {
     static final String DIR = "/sdcard/Documents/iOSBoot";
@@ -38,7 +38,8 @@ public class MainActivity extends Activity {
         box.setPadding(pad, pad, pad, pad);
 
         TextView title = new TextView(this);
-        title.setText("iOS Boot 0.1\n只动 boot_b（Android 不用的那个槽）。文件夹：" + DIR);
+        title.setText("iOS Boot 0.2\n动的只有 boot_b（Android 不用的那个槽），和切换时分区表里 boot_a / boot_b 两项的槽位标志。"
+                + "文件夹：" + DIR);
         title.setTextSize(16);
         box.addView(title);
 
@@ -64,14 +65,15 @@ public class MainActivity extends Activity {
                 });
             }
         }));
-        Button sw = button("切换到 iOS（还没做好）", new Runnable() {
+        box.addView(button("切换到 iOS（重启）", new Runnable() {
             public void run() {
-                say("切换槽位要等新的加载器：它一启动就先把槽位切回 a，这样不管 iOS 那边发生什么，下次开机都回到 Android。"
-                        + "做好之前这个按钮不动。\n");
+                confirm("切到 b 槽并重启？\n\n只改分区表里 boot_a / boot_b 两项的槽位标志。b 槽里的加载器一启动就先切回 a，"
+                        + "所以之后不管 iOS 那边怎样，下次开机都是 Android。万一加载器没起来，引导程序试 7 次后也会自己回到 a。",
+                        "切换并重启", new Runnable() {
+                            public void run() { switchToIos(); }
+                        });
             }
-        });
-        sw.setEnabled(false);
-        box.addView(sw);
+        }));
 
         log = new TextView(this);
         log.setTypeface(Typeface.MONOSPACE);
@@ -117,6 +119,98 @@ public class MainActivity extends Activity {
         new Thread(new Runnable() {
             public void run() { say(su(cmd)); }
         }).start();
+    }
+
+    /* ---- the switch to slot b: only boot_a / boot_b's attribute bits, both GPT copies (Gpt.java) ---- */
+
+    static final String GPT_PRIMARY_ORIG = DIR + "/gpt-primary-original.bin", GPT_BACKUP_ORIG = DIR + "/gpt-backup-original.bin";
+
+    void switchToIos() {
+        say("== 切换到 iOS\n");
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    String r = doSwitch();
+                    say(r);
+                } catch (Exception e) {
+                    say("!!! 没切换：" + e.getMessage() + "\n");
+                }
+            }
+        }).start();
+    }
+
+    String doSwitch() throws Exception {
+        // what must be so first: the DSU there, boot_b = loader.img, the boot unit's GPT sound and on slot a
+        String dsu = su("gsi_tool status");
+        if (!dsu.contains("installed")) throw new Exception("Android 里没有装 DSU 系统镜像");
+        String same = su("n=$(stat -c %s " + LOADER + "); a=$(sha256sum " + LOADER + " | cut -d' ' -f1); "
+                + "b=$(head -c $n " + PART + " | sha256sum | cut -d' ' -f1); [ \"$a\" = \"$b\" ] && echo SAME");
+        if (!same.contains("SAME")) throw new Exception("boot_b 里不是 " + LOADER + "（先「写入加载器」）");
+        String[] geo = su("d=$(readlink -f /dev/block/by-name/boot_a | sed 's/[0-9]*$//'); "
+                + "echo $d $(blockdev --getss $d) $(blockdev --getsz $d)").trim().split("\\s+");
+        if (geo.length != 3 || !geo[0].startsWith("/dev/block/")) throw new Exception("找不到 boot_a 所在的盘：" + String.join(" ", geo));
+        String disk = geo[0];
+        int bs = Integer.parseInt(geo[1]);
+        long blocks = Long.parseLong(geo[2]) * 512 / bs;
+        long backupAt = blocks - 5;
+        byte[] p = readBlocks(disk, bs, 1, 5), b = readBlocks(disk, bs, backupAt, 5);
+        String bad = Gpt.check(p, false, bs);
+        if (bad == null) bad = Gpt.check(b, true, bs);
+        if (bad != null) throw new Exception("分区表不对：" + bad);
+        if (Gpt.active(p, false, bs) != 'a' || Gpt.active(b, true, bs) != 'a') throw new Exception("现在不是从 a 槽启动的，不动");
+        // the originals, once (never overwritten), next to the boot_b backup
+        su("[ -f " + GPT_PRIMARY_ORIG + " ] || { mkdir -p " + DIR + "; d=" + disk + "; "
+                + "dd if=$d of=" + GPT_PRIMARY_ORIG + " bs=" + bs + " skip=1 count=5 2>/dev/null; "
+                + "dd if=$d of=" + GPT_BACKUP_ORIG + " bs=" + bs + " skip=" + backupAt + " count=5 2>/dev/null; }");
+        byte[] np = Gpt.switchTo(p, false, bs, 'b'), nb = Gpt.switchTo(b, true, bs, 'b');
+        StringBuilder out = new StringBuilder();
+        out.append("boot_a ").append(Gpt.describe(Gpt.attrs(np, Gpt.find(np, false, bs, "boot_a")))).append('\n');
+        out.append("boot_b ").append(Gpt.describe(Gpt.attrs(np, Gpt.find(np, false, bs, "boot_b")))).append('\n');
+        // each copy: its entries first, then its header (a copy cut short fails its own CRC; ABL takes the other)
+        writeBlocks(disk, bs, 2, java.util.Arrays.copyOfRange(np, bs, 5 * bs));
+        writeBlocks(disk, bs, 1, java.util.Arrays.copyOfRange(np, 0, bs));
+        writeBlocks(disk, bs, backupAt, java.util.Arrays.copyOfRange(nb, 0, 4 * bs));
+        writeBlocks(disk, bs, backupAt + 4, java.util.Arrays.copyOfRange(nb, 4 * bs, 5 * bs));
+        su("sync");
+        byte[] p2 = readBlocks(disk, bs, 1, 5), b2 = readBlocks(disk, bs, backupAt, 5);
+        if (!java.util.Arrays.equals(p2, np) || !java.util.Arrays.equals(b2, nb)) {
+            // not as written: the originals back, no restart
+            writeBlocks(disk, bs, 2, java.util.Arrays.copyOfRange(p, bs, 5 * bs));
+            writeBlocks(disk, bs, 1, java.util.Arrays.copyOfRange(p, 0, bs));
+            writeBlocks(disk, bs, backupAt, java.util.Arrays.copyOfRange(b, 0, 4 * bs));
+            writeBlocks(disk, bs, backupAt + 4, java.util.Arrays.copyOfRange(b, 4 * bs, 5 * bs));
+            su("sync");
+            throw new Exception("读回来和写的不一样：已经写回原样，没有重启");
+        }
+        out.append("分区表两份都写好了，读回来一致，下次从 b 启动。3 秒后重启。\n");
+        say(out.toString());
+        Thread.sleep(3000);
+        su("reboot");
+        return "";
+    }
+
+    static byte[] readBlocks(String disk, int bs, long at, int count) throws Exception {
+        String b64 = su("dd if=" + disk + " bs=" + bs + " skip=" + at + " count=" + count + " 2>/dev/null | base64 -w 0");
+        byte[] d = android.util.Base64.decode(b64.trim(), android.util.Base64.DEFAULT);
+        if (d.length != bs * count) throw new Exception("读 " + disk + " 的第 " + at + " 块起 " + count + " 块：只读到 " + d.length + " 字节");
+        return d;
+    }
+
+    /* through a file on the phone, not a pipe: dd reading a pipe may take short reads and write half blocks */
+    static void writeBlocks(String disk, int bs, long at, byte[] data) throws Exception {
+        if (data.length % bs != 0) throw new Exception("不是整块");
+        String tmp = "/data/local/tmp/iosboot-gpt.bin";
+        Process p = new ProcessBuilder("su", "-c", "base64 -d > " + tmp + " && dd if=" + tmp + " of=" + disk + " bs=" + bs
+                + " seek=" + at + " count=" + (data.length / bs) + " 2>&1 | tail -1; rm -f " + tmp)
+                .redirectErrorStream(true).start();
+        java.io.OutputStream o = p.getOutputStream();
+        o.write(android.util.Base64.encode(data, android.util.Base64.NO_WRAP));
+        o.close();
+        BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()));
+        StringBuilder sb = new StringBuilder();
+        String l;
+        while ((l = r.readLine()) != null) sb.append(l).append('\n');
+        if (p.waitFor() != 0) throw new Exception("写 " + disk + " 第 " + at + " 块失败：" + sb);
     }
 
     static String su(String cmd) {
