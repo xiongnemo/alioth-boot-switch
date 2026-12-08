@@ -1,7 +1,11 @@
+# iosboot-<VERSION>.apk on an Ubuntu runner (the Android SDK's tools, no Gradle), kept as the run's artifact: on every
+# push, and by hand. A tag v<VERSION> (v0.3) also publishes it on the Releases page.
 name: build
 on:
   push:
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -22,3 +26,17 @@ jobs:
         with:
           name: iosboot
           path: out/iosboot-*.apk
+      - name: release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          apk=out/iosboot-$v.apk
+          [ -f "$apk" ] || { echo "no $apk: VERSION above is not the tag's"; ls out; exit 1; }
+          # (a release that is there already -- the tag pushed again -- gets the new file in place of the old one)
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$apk" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$apk" --title "iOS Boot $v" --notes "Android app (root, Magisk) for the Redmi K40 / POCO F3, for hakios-alioth (https://github.com/xiongnemo/hakios-alioth). $v: status, back up / write the loader into / restore boot_b. The switch to iOS is off: it cannot start iOS yet (see the README)."
+          fi
