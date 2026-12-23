@@ -374,7 +374,8 @@ public class MainActivity extends Activity {
         if (!shaFile(PART).equals(p.before)) {
             throw new Exception("boot_a 在问你的时候变了：没写");
         }
-        sh("dd if=" + IMAGE + " of=" + PART + " bs=4M conv=fsync 2>/dev/null; sync");
+        // (a block device can be set read-only -- BLKROSET; Magisk clears it at start, this makes sure)
+        sh("blockdev --setrw " + PART + "; dd if=" + IMAGE + " of=" + PART + " bs=4M conv=fsync 2>/dev/null; sync");
         String got = shaFile(PART);
         if (!got.equals(p.outSha)) {
             return "!!! 读回来和镜像不一致：现在就点「恢复 boot_a」，恢复好之前不要重启\n";
@@ -429,7 +430,7 @@ public class MainActivity extends Activity {
     }
 
     String restore(String backup, String part, String sum) throws Exception {
-        sh("dd if=" + backup + " of=" + part + " bs=4M conv=fsync 2>/dev/null; sync");
+        sh("blockdev --setrw " + part + "; dd if=" + backup + " of=" + part + " bs=4M conv=fsync 2>/dev/null; sync");
         String got = shaFile(part);
         if (!got.equals(sum)) {
             return "!!! 写回去以后和备份不一致：再点一次恢复；不行就在 fastboot 里用电脑写这份备份，在那之前不要重启\n";
