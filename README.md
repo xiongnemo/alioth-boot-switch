@@ -4,8 +4,9 @@ English | [中文](README.zh.md)
 
 An Android app for the Redmi K40 / POCO F3 / Xiaomi Mi 11X: the Android side of starting
 [hakios-alioth](https://github.com/xiongnemo/hakios-alioth)'s iOS 16.5 from the phone itself, without a computer
-(the "untethered" or dual boot). It needs root (Magisk) and Android 11 or later. Its screen is in Chinese; the English
-names are given below.
+(the "untethered" or dual boot). It needs root (Magisk) and Android 11 or later. Its screen is in English or Chinese:
+Chinese when the phone's language is Chinese, English otherwise, and the button at the top switches (the choice is
+kept).
 
 **Status (0.4, 2026-12-23): works on one phone** (Redmi K40, PixelOS, Magisk 31.1). With this app: the backup, the
 install of a dual-boot image built from it, a plain restart (Android with Magisk, as before), **Start iOS** (iOS came
@@ -29,31 +30,31 @@ partition table write, no other partition.
 
 Everything is a root shell command; the folder is `/sdcard/Documents/iOSBoot`.
 
-- **状态 / Status**: the slot Android runs from, whether a DSU system image is installed, what `boot_a` holds (stock, or
+- **Status** (状态): the slot Android runs from, whether a DSU system image is installed, what `boot_a` holds (stock, or
   dual boot with its rules and iOS bundle -- the bundle's SHA-256 checked), the backup, the image waiting to be written.
-- **备份 boot_a / Back up**: `boot_a` copied to `boot_a-original.img` with its SHA-256; done once, never overwritten,
-  and refused when `boot_a` is a dual-boot image already. This file is what the image is built from.
-- **装上双启动 / Install the dual boot**: writes `boot_a-dualboot.img` into `boot_a` and reads it back. Only when its
+- **Back up boot_a** (备份 boot_a): `boot_a` copied to `boot_a-original.img` with its SHA-256; done once, never
+  overwritten, and refused when `boot_a` is a dual-boot image already. This file is what the image is built from.
+- **Install the dual boot** (装上双启动): writes `boot_a-dualboot.img` into `boot_a` and reads it back. Only when its
   manifest `boot_a-dualboot.json` says it was built from the backup (SHA-256), the image matches the manifest, its own
   tail, rules and bundle check out (no forced-iOS or USB-mode test image), and `boot_a` is still the backup -- or this
   same image with another iOS bundle, in which case only the bundle changes.
-- **启动 iOS / Start iOS**: checks what the loader will check (tail, bundle header and SHA-256) and that a DSU is
-  installed, then `svc power reboot rtc`. If the loader still cannot start iOS, it says why on the screen and the phone
-  restarts into Android 10 seconds later.
-- **恢复 boot_a / Restore**: the backup written back and checked: Android only, as before.
-- **恢复 boot_b / Restore boot_b**: for a `boot_b` backup that 0.1-0.3 left (0.4 does not use `boot_b`).
+- **Start iOS** (启动 iOS): checks what the tail and the loader will check (the tail's parameters, that the UEFI is where
+  they say, the bundle header and SHA-256) and that a DSU is installed, then `svc power reboot rtc`. If the loader still
+  cannot start iOS, it says why on the screen and the phone restarts into Android 10 seconds later.
+- **Restore boot_a** (恢复 boot_a): the backup written back and checked: Android only, as before.
+- **Restore boot_b** (恢复 boot_b): for a `boot_b` backup that 0.1-0.3 left (0.4 does not use `boot_b`).
 
 ## Making the image (on a PC)
 
 The image holds Apple's, Xiaomi's and Google's files, so it is never published: build it yourself from your own
 phone's `boot_a`, with hakios-alioth (branch `alioth`; see its doc for the details):
 
-1. In the app, **备份 boot_a**, then `adb pull /sdcard/Documents/iOSBoot/boot_a-original.img`.
+1. In the app, **Back up boot_a**, then `adb pull /sdcard/Documents/iOSBoot/boot_a-original.img`.
 2. `LOADER_BOOTPART=1 bash devices/redmi-k40/build-loader.sh` and `bash devices/redmi-k40/dualboot/build-tail.sh`.
 3. `python3 devices/redmi-k40/tools/mkdualboot.py --boot boot_a-original.img --fd devices/redmi-k40/prebuilt/SILICIUM_UEFI.fd
    --loader out/redmi-k40/loader-bootpart.efi --tail out/redmi-k40/dualboot/tail.bin --bundle IOS-PAYLOAD.bin
    --label "a name" -o boot_a-dualboot.img --manifest boot_a-dualboot.json`, then `dualboot/check.py` on it.
-4. `adb push boot_a-dualboot.img boot_a-dualboot.json /sdcard/Documents/iOSBoot/`, then **装上双启动** in the app.
+4. `adb push boot_a-dualboot.img boot_a-dualboot.json /sdcard/Documents/iOSBoot/`, then **Install the dual boot** in the app.
 
 A Magisk update that patches `boot_a` again keeps the tail but drops the bundle (the app then says so, and a restart
 with `rtc` gives Android); build a new image from the new `boot_a` after restoring or backing it up again.
@@ -86,8 +87,9 @@ artifact, `out/iosboot-<version>.apk`); a tag `v<version>` publishes it on Relea
 PC tests (they write nothing):
 
 - `test/DualBootTest.java` runs the app's own boot_a checks (`DualBoot.java`, `DualBootProbe.java`) on image files:
-  `javac -encoding UTF-8 -d out/test src/com/anzupop/android/iosboot/DualBoot*.java test/DualBootTest.java &&
-  java -cp out/test DualBootTest stock.img:stock boot_a-dualboot.img:dual forced.img:forced`.
+  `javac -encoding UTF-8 -d out/test src/com/anzupop/android/iosboot/DualBoot*.java src/com/anzupop/android/iosboot/Lang.java
+  test/DualBootTest.java && java -cp out/test DualBootTest stock.img:stock boot_a-dualboot.img:dual forced.img:forced`
+  (`-Duser.language=zh` for the Chinese messages).
 - `test/GptTest.java` checks `Gpt.java` against a copy of the phone's partition tables:
   `javac -d out/test src/com/anzupop/android/iosboot/Gpt.java test/GptTest.java && java -cp out/test GptTest DIR`.
 

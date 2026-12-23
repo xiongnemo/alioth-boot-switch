@@ -4,7 +4,7 @@
 
 Redmi K40 / POCO F3 / 小米 Mi 11X 上的一个 Android 应用：不用电脑、在手机上直接启动
 [hakios-alioth](https://github.com/xiongnemo/hakios-alioth) 的 iOS 16.5（免电脑启动，也叫双启动）的 Android 这一半。
-需要 root（Magisk），Android 11 或更新。界面是中文的。
+需要 root（Magisk），Android 11 或更新。界面有中文和英文：手机语言是中文时显示中文，否则显示英文；最上面的按钮可以切换（会记住）。
 
 **状态（0.4，2026-12-23）：在一台手机上能用**（Redmi K40，PixelOS，Magisk 31.1）。用这个应用做过：备份；装上用这份备份做的
 双启动镜像；普通重启（照常是 Android，Magisk 正常）；**启动 iOS**（只靠手机自己就把 iOS 带起来了，系统镜像来自 DSU）；在 iOS 里关机
@@ -30,7 +30,8 @@ Redmi K40 / POCO F3 / 小米 Mi 11X 上的一个 Android 应用：不用电脑�
 - **装上双启动**：把 `boot_a-dualboot.img` 写进 `boot_a` 并读回核对。条件：清单 `boot_a-dualboot.json` 说它是用这份备份做的
   （SHA-256）；镜像和清单对得上；镜像自己的尾巴、规则、iOS 包都检查通过（强制 iOS 或 USB 模式的测试镜像不写）；`boot_a` 现在还是
   那份备份——或者已经是同一个镜像、只是 iOS 包不同，这时只换 iOS 包。
-- **启动 iOS**：先检查加载器会检查的东西（尾巴、iOS 包的头和 SHA-256），以及 DSU 装了没有，然后 `svc power reboot rtc`。
+- **启动 iOS**：先检查尾巴和加载器会检查的东西（尾巴的参数、UEFI 在不在参数说的位置、iOS 包的头和 SHA-256），以及 DSU 装了没有，
+  然后 `svc power reboot rtc`。
   万一加载器还是起不来 iOS，它会在屏幕上说原因，10 秒后重启回 Android。
 - **恢复 boot_a**：把备份写回去并核对：回到只有 Android 的样子。
 - **恢复 boot_b**：给 0.1–0.3 留下的 `boot_b` 备份用（0.4 不再用 `boot_b`）。
@@ -74,8 +75,9 @@ Magisk 更新时重新修补 `boot_a` 会保留尾巴，但会丢掉 iOS 包（�
 电脑上的测试（什么也不写）：
 
 - `test/DualBootTest.java` 拿镜像文件跑应用自己对 boot_a 的检查（`DualBoot.java`、`DualBootProbe.java`）：
-  `javac -encoding UTF-8 -d out/test src/com/anzupop/android/iosboot/DualBoot*.java test/DualBootTest.java &&
-  java -cp out/test DualBootTest stock.img:stock boot_a-dualboot.img:dual forced.img:forced`。
+  `javac -encoding UTF-8 -d out/test src/com/anzupop/android/iosboot/DualBoot*.java src/com/anzupop/android/iosboot/Lang.java
+  test/DualBootTest.java && java -cp out/test DualBootTest stock.img:stock boot_a-dualboot.img:dual forced.img:forced`
+  （加 `-Duser.language=zh` 看中文的说明）。
 - `test/GptTest.java` 拿手机分区表的副本测 `Gpt.java`：
   `javac -d out/test src/com/anzupop/android/iosboot/Gpt.java test/GptTest.java && java -cp out/test GptTest 目录`。
 

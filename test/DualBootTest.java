@@ -4,7 +4,7 @@ import com.anzupop.android.iosboot.DualBootProbe;
  * DualBoot.java on a PC, against boot_a images (it writes nothing):
  *
  *   javac -encoding UTF-8 -d out/test src/com/anzupop/android/iosboot/DualBoot.java \
- *       src/com/anzupop/android/iosboot/DualBootProbe.java test/DualBootTest.java
+ *       src/com/anzupop/android/iosboot/DualBootProbe.java src/com/anzupop/android/iosboot/Lang.java test/DualBootTest.java
  *   java -cp out/test DualBootTest boot_a-stock.img:stock boot_a-dualboot.img:dual boot_a-forced.img:forced
  *
  * stock = no tail; dual = the tail with rules the app keeps, a bundle whose SHA-256 matches, no USB mode;

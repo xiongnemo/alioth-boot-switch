@@ -5,6 +5,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import static com.anzupop.android.iosboot.Lang.t;
+
 /**
  * What iOS Boot reads out of boot_a's bytes for the untethered ("dual") boot -- no Android here, so that
  * test/DualBootTest.java runs the same code on a PC against real images. The layout is hakios-alioth's
@@ -29,6 +31,7 @@ final class DualBoot {
     static final int RULE_ALARM = 0x1, RULE_KEY = 0x2, RULE_FORCE_IOS = 0x100;
     static final byte[] PARAMS_MAGIC = "HKDTAIL1".getBytes(StandardCharsets.US_ASCII);
     static final byte[] BUNDLE_MAGIC = "HKDBNDL1".getBytes(StandardCharsets.US_ASCII);
+    static final byte[] FV_MAGIC = "_FVH".getBytes(StandardCharsets.US_ASCII);
 
     private DualBoot() {
     }
@@ -45,7 +48,7 @@ final class DualBoot {
      */
     static Tail tail(byte[] page) throws Exception {
         if (page.length < PAGE) {
-            throw new Exception("内核槽的第一页不完整（" + page.length + " 字节）");
+            throw new Exception(t("内核槽的第一页不完整（" + page.length + " 字节）", "the kernel slot's first page is short (" + page.length + " bytes)"));
         }
         if (le32(page, 0) != CODE0) {
             return null;
@@ -54,16 +57,16 @@ final class DualBoot {
         for (int i = 0x40; i + 16 + 9 * 8 <= PAGE; i += 8) {
             if (match(page, i, PARAMS_MAGIC)) {
                 if (at >= 0) {
-                    throw new Exception("尾巴里有两个参数块");
+                    throw new Exception(t("尾巴里有两个参数块", "the tail has two parameter blocks"));
                 }
                 at = i;
             }
         }
         if (at < 0) {
-            throw new Exception("内核第一个字跳到 0x40，但那里没有尾巴的参数块");
+            throw new Exception(t("内核第一个字跳到 0x40，但那里没有尾巴的参数块", "the kernel's first word jumps to 0x40, but no tail parameter block is there"));
         }
         if (le32(page, at + 8) != 1) {
-            throw new Exception("尾巴参数块的版本不是 1：" + le32(page, at + 8));
+            throw new Exception(t("尾巴参数块的版本不是 1：", "the tail's parameter block is not version 1: ") + le32(page, at + 8));
         }
         Tail t = new Tail();
         t.rules = le32(page, at + 12);
@@ -77,9 +80,28 @@ final class DualBoot {
         t.xnupLen = q[4];
         t.imageSize = q[8];
         if (t.xnupLen <= 8 || t.xnupLen > XNUP_MAX || t.xnupOff <= 0 || t.xnupOff + t.xnupLen > t.imageSize) {
-            throw new Exception("尾巴参数块里 XNUP 的位置不对：" + hex(t.xnupOff) + " + " + hex(t.xnupLen));
+            throw new Exception(t("尾巴参数块里 XNUP 的位置不对：", "the tail's parameter block puts the XNUP out of place: ") + hex(t.xnupOff) + " + " + hex(t.xnupLen));
+        }
+        // (tail.c's own bounds -- past them the tail gives Android, so here they mean a torn tail -- and mkdualboot's
+        // layout, the UEFI before the XNUP, as check.py has it)
+        if (t.fdLen <= 0 || t.fdOff <= 0 || ((t.fdOff | t.fdLen) & 15) != 0 || t.fdOff + t.fdLen > t.imageSize
+                || t.fdOff + t.fdLen > t.xnupOff) {
+            throw new Exception(t("尾巴参数块里 UEFI 的位置不对：", "the tail's parameter block puts the UEFI out of place: ") + hex(t.fdOff) + " + " + hex(t.fdLen));
         }
         return t;
+    }
+
+    /**
+     * The UEFI's first bytes (at fd_off in the kernel slot): its firmware volume header, "_FVH" at 0x28 and a length
+     * that fits fd_len. Within bounds the tail copies whatever is at fd_off and jumps into it, so a wrong offset there
+     * would hang the start instead of giving Android.
+     */
+    static boolean fdLooksRight(byte[] head, long fdLen) {
+        if (head.length < 0x30 || !match(head, 0x28, FV_MAGIC)) {
+            return false;
+        }
+        long fvLen = le64(head, 0x20);
+        return fvLen > 0 && fvLen <= fdLen;
     }
 
     /** The kernel slot's XNUP container: its entries' names and the bundle's place. */
@@ -95,11 +117,11 @@ final class DualBoot {
 
     static Slot slot(byte[] x) throws Exception {
         if (x.length < 8 || le32(x, 0) != XNUP_MAGIC) {
-            throw new Exception("内核槽里的 XNUP 容器不对");
+            throw new Exception(t("内核槽里的 XNUP 容器不对", "the kernel slot's XNUP container is not right"));
         }
         long size = le32(x, 4) & 0xffffffffL;
         if (size + 8 > x.length) {
-            throw new Exception("内核槽里的 XNUP 容器不完整");
+            throw new Exception(t("内核槽里的 XNUP 容器不完整", "the kernel slot's XNUP container is cut short"));
         }
         Slot s = new Slot();
         long o = 8;
@@ -110,13 +132,13 @@ final class DualBoot {
             }
             long n = le32(x, (int) o + 16) & 0xffffffffL;
             if (o + 24 + n > x.length) {
-                throw new Exception("XNUP 的 " + name + " 超出了容器");
+                throw new Exception(t("XNUP 的 " + name + " 超出了容器", "the XNUP entry " + name + " runs past the container"));
             }
             if (name.equals("bundle")) {
                 String v = cstr(x, (int) o + 24, (int) n);
                 int sp = v.indexOf(' ');
                 if (sp <= 0) {
-                    throw new Exception("XNUP 的 bundle 项看不懂：" + v);
+                    throw new Exception(t("XNUP 的 bundle 项看不懂：", "the XNUP's bundle entry does not parse: ") + v);
                 }
                 s.bundlePart = v.substring(0, sp);
                 s.bundleOffset = Long.parseLong(v.substring(sp + 1).trim(), 16);
@@ -144,14 +166,14 @@ final class DualBoot {
             return null;
         }
         if (fnv64(h, 80) != le64(h, 80)) {
-            throw new Exception("iOS 包的头坏了（校验和不对）");
+            throw new Exception(t("iOS 包的头坏了（校验和不对）", "the iOS bundle's header is torn (its checksum is wrong)"));
         }
         Bundle b = new Bundle();
         b.size = le64(h, 8);
         b.sha256 = Arrays.copyOfRange(h, 16, 48);
         b.label = cstr(h, 48, 32);
         if (b.size <= 16 || b.size > BUNDLE_MAX) {
-            throw new Exception("iOS 包的大小不对：" + b.size);
+            throw new Exception(t("iOS 包的大小不对：", "the iOS bundle's size is wrong: ") + b.size);
         }
         return b;
     }
@@ -169,19 +191,19 @@ final class DualBoot {
 
     static String describeRules(int rules) {
         if ((rules & RULE_FORCE_IOS) != 0) {
-            return "!!! 强制 iOS（只给 RAM 测试用，绝不能留在分区里：每次开机都会进 iOS）";
+            return t("!!! 强制 iOS（只给 RAM 测试用，绝不能留在分区里：每次开机都会进 iOS）", "!!! forced iOS (for RAM tests only, never to stay in the partition: every start would be iOS)");
         }
         StringBuilder s = new StringBuilder();
         if ((rules & RULE_ALARM) != 0) {
-            s.append("「reboot rtc」重启时进 iOS 一次");
+            s.append(t("「reboot rtc」重启时进 iOS 一次", "iOS once, after a restart with \"reboot rtc\""));
         }
         if ((rules & RULE_KEY) != 0) {
-            s.append(s.length() > 0 ? "；" : "").append("关机状态下按音量上 + 电源也进 iOS");
+            s.append(s.length() > 0 ? t("；", "; ") : "").append(t("关机状态下按音量上 + 电源也进 iOS", "also iOS on vol-up + power from power-off"));
         }
         if ((rules & ~(RULE_ALARM | RULE_KEY)) != 0) {
-            s.append(s.length() > 0 ? "；" : "").append("不认识的规则位 ").append(hex(rules));
+            s.append(s.length() > 0 ? t("；", "; ") : "").append(t("不认识的规则位 ", "unknown rule bits ")).append(hex(rules));
         }
-        return s.length() > 0 ? s.toString() : "没有规则（永远是 Android）";
+        return s.length() > 0 ? s.toString() : t("没有规则（永远是 Android）", "no rules (always Android)");
     }
 
     static long fnv64(byte[] b, int n) {
