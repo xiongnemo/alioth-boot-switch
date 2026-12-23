@@ -40,6 +40,7 @@ public class MainActivity extends Activity {
     static final String BACKUP_B = DIR + "/boot_b-original.img";
 
     TextView log;
+    ScrollView scroll;
     final StringBuilder text = new StringBuilder();
     volatile boolean busy;
 
@@ -132,7 +133,7 @@ public class MainActivity extends Activity {
         log.setPadding(0, pad, 0, 0);
         box.addView(log);
 
-        ScrollView scroll = new ScrollView(this);
+        scroll = new ScrollView(this);
         scroll.addView(box);
         setContentView(scroll);
         work("状态", new Step() {
@@ -155,6 +156,10 @@ public class MainActivity extends Activity {
             public void run() {
                 text.append(s);
                 log.setText(text);
+                // (the newest lines in view: the log is below six buttons)
+                scroll.post(new Runnable() {
+                    public void run() { scroll.fullScroll(View.FOCUS_DOWN); }
+                });
             }
         });
     }

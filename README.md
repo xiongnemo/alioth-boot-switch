@@ -7,21 +7,22 @@ An Android app for the Redmi K40 / POCO F3 / Xiaomi Mi 11X: the Android side of 
 (the "untethered" or dual boot). It needs root (Magisk) and Android 11 or later. Its screen is in Chinese; the English
 names are given below.
 
-**Status (0.4, 2026-12-23): not yet run on a phone.** What it relies on was tested on one phone, in RAM only
-(`fastboot boot`, nothing written): the restart signal (2026-12-15); the dual-boot image's Android path (Android with
-Magisk, the same command line and device tree as stock), its iOS path up to the loader (iOS then started with the
-payload from a PC), and its way back to Android when `boot_a` holds no iOS bundle (the loader read `boot_a`, found
-none, restarted into Android) (2026-12-23). Not tried yet: a dual-boot image *written* into `boot_a`, the loader
-reading a real bundle from it, and this app on a phone.
+**Status (0.4, 2026-12-23): works on one phone** (Redmi K40, PixelOS, Magisk 31.1). With this app: the backup, the
+install of a dual-boot image built from it, a plain restart (Android with Magisk, as before), **Start iOS** (iOS came
+up from the phone alone, the system image from the DSU), and shutting down in iOS (Android again; a charging cable was
+attached). Before that, in RAM only (`fastboot boot`): the restart signal (2026-12-15) and the image's Android path,
+iOS path and no-bundle way back (2026-12-23). Not tried yet: **Restore boot_a** on the phone (the same write as
+install, from the backup), and an image whose `boot_a` was patched by a newer Magisk.
 
 ## How it works
 
-The dual boot ([docs/alioth/dualboot.md](https://github.com/xiongnemo/hakios-alioth/blob/dualboot/docs/alioth/dualboot.md),
-branch `dualboot`) keeps Android's own boot image in `boot_a` -- the same header, Magisk ramdisk and kernel -- and adds
+The dual boot ([docs/alioth/dualboot.md](https://github.com/xiongnemo/hakios-alioth/blob/alioth/docs/alioth/dualboot.md))
+keeps Android's own boot image in `boot_a` -- the same header, Magisk ramdisk and kernel -- and adds
 a small tail in the kernel's unused first page, the UEFI and the port's loader inside the kernel's slot, and the iOS
 bundle (kernel, root disk, boot arguments) in the partition's free space. Every start is Android, as before. Only a
 restart with the reason `rtc` makes the bootloader mark that one start as an alarm boot; the tail sees that and starts
-iOS instead (the system image comes from Android's DSU). Restarting iOS gives Android again. No slot switch, no
+iOS instead (the system image comes from Android's DSU). Shutting down or restarting iOS gives Android again (to
+power the phone off, do it from Android). No slot switch, no
 partition table write, no other partition.
 
 ## What it does
@@ -45,7 +46,7 @@ Everything is a root shell command; the folder is `/sdcard/Documents/iOSBoot`.
 ## Making the image (on a PC)
 
 The image holds Apple's, Xiaomi's and Google's files, so it is never published: build it yourself from your own
-phone's `boot_a`, with hakios-alioth's `dualboot` branch (see its doc for the details):
+phone's `boot_a`, with hakios-alioth (branch `alioth`; see its doc for the details):
 
 1. In the app, **备份 boot_a**, then `adb pull /sdcard/Documents/iOSBoot/boot_a-original.img`.
 2. `LOADER_BOOTPART=1 bash devices/redmi-k40/build-loader.sh` and `bash devices/redmi-k40/dualboot/build-tail.sh`.

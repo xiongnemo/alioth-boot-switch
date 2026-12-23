@@ -6,18 +6,18 @@ Redmi K40 / POCO F3 / 小米 Mi 11X 上的一个 Android 应用：不用电脑�
 [hakios-alioth](https://github.com/xiongnemo/hakios-alioth) 的 iOS 16.5（免电脑启动，也叫双启动）的 Android 这一半。
 需要 root（Magisk），Android 11 或更新。界面是中文的。
 
-**状态（0.4，2026-12-23）：还没在手机上跑过。** 它依赖的东西在一台手机上测过，都只在内存里（`fastboot boot`，什么都没写）：
-重启信号（2026-12-15）；双启动镜像走 Android 的路（Android 和 Magisk 正常，命令行和设备树跟原样一致）、走 iOS 的路到加载器为止
-（然后用电脑传过去的包启动了 iOS）、以及 `boot_a` 里没有 iOS 包时回到 Android（加载器读了 `boot_a`，没找到包，重启回 Android）
-（2026-12-23）。还没试过：把双启动镜像**写进** `boot_a`、加载器从里面读真正的 iOS 包、以及这个应用在手机上跑。
+**状态（0.4，2026-12-23）：在一台手机上能用**（Redmi K40，PixelOS，Magisk 31.1）。用这个应用做过：备份；装上用这份备份做的
+双启动镜像；普通重启（照常是 Android，Magisk 正常）；**启动 iOS**（只靠手机自己就把 iOS 带起来了，系统镜像来自 DSU）；在 iOS 里关机
+（回到 Android；当时插着充电线）。在这之前只在内存里（`fastboot boot`）测过：重启信号（2026-12-15），镜像走 Android 的路、走 iOS 的路、
+没有 iOS 包时回到 Android（2026-12-23）。还没试过：在手机上**恢复 boot_a**（和装上是同一种写入，只是写的是备份），以及被更新的 Magisk
+修补过的 `boot_a` 做出来的镜像。
 
 ## 怎么工作的
 
-双启动（[docs/alioth/dualboot.md](https://github.com/xiongnemo/hakios-alioth/blob/dualboot/docs/alioth/dualboot.md)，
-`dualboot` 分支）让 `boot_a` 里还是 Android 自己的启动镜像——同样的头、Magisk 的 ramdisk、内核——只在内核没用到的第一页里加一小段
+双启动（[docs/alioth/dualboot.md](https://github.com/xiongnemo/hakios-alioth/blob/alioth/docs/alioth/dualboot.md)）让 `boot_a` 里还是 Android 自己的启动镜像——同样的头、Magisk 的 ramdisk、内核——只在内核没用到的第一页里加一小段
 “尾巴”，在内核的槽里放 UEFI 和移植用的加载器，在分区的空闲处放 iOS 包（内核、根盘、启动参数）。每次开机都是 Android，跟以前一样。
 只有用 `rtc` 这个原因重启时，引导程序才把这一次开机标成闹钟开机；尾巴看到了就改为启动 iOS（系统镜像用 Android 的 DSU 里那份）。
-在 iOS 里重启就回到 Android。不切换槽位，不写分区表，不碰别的分区。
+在 iOS 里关机或重启都会回到 Android（要真正关机，在 Android 里关）。不切换槽位，不写分区表，不碰别的分区。
 
 ## 它做什么
 
@@ -37,7 +37,7 @@ Redmi K40 / POCO F3 / 小米 Mi 11X 上的一个 Android 应用：不用电脑�
 
 ## 在电脑上做镜像
 
-镜像里有苹果、小米和谷歌的文件，所以从来不公开发布：用你自己手机的 `boot_a`、在 hakios-alioth 的 `dualboot` 分支上自己做
+镜像里有苹果、小米和谷歌的文件，所以从来不公开发布：用你自己手机的 `boot_a`、用 hakios-alioth（`alioth` 分支）自己做
 （细节见那份文档）：
 
 1. 在应用里点 **备份 boot_a**，然后 `adb pull /sdcard/Documents/iOSBoot/boot_a-original.img`。
