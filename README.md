@@ -2,34 +2,78 @@ English | [中文](README.zh.md)
 
 # iOS Boot (Android, root)
 
-An Android app for the Redmi K40 / POCO F3 / Xiaomi Mi 11X, meant to become the Android side of starting
-[hakios-alioth](https://github.com/xiongnemo/hakios-alioth)'s iOS 16.5 from the phone itself, without a computer.
-It needs root (Magisk) and Android 11 or later. Its screen is in Chinese; the English names are given below.
+An Android app for the Redmi K40 / POCO F3 / Xiaomi Mi 11X: the Android side of starting
+[hakios-alioth](https://github.com/xiongnemo/hakios-alioth)'s iOS 16.5 from the phone itself, without a computer
+(the "untethered" or dual boot). It needs root (Magisk) and Android 11 or later. Its screen is in Chinese; the English
+names are given below.
 
-**In 0.3 it cannot start iOS**: the switch is off (see below). What it does now is keep a copy of `boot_b` -- the
-boot slot Android does not run from -- and put a loader image into it or the copy back:
+**Status (0.4, 2026-12-23): not yet run on a phone.** What it relies on was tested on one phone, in RAM only
+(`fastboot boot`, nothing written): the restart signal (2026-12-15); the dual-boot image's Android path (Android with
+Magisk, the same command line and device tree as stock), its iOS path up to the loader (iOS then started with the
+payload from a PC), and its way back to Android when `boot_a` holds no iOS bundle (the loader read `boot_a`, found
+none, restarted into Android) (2026-12-23). Not tried yet: a dual-boot image *written* into `boot_a`, the loader
+reading a real bundle from it, and this app on a phone.
 
-- **状态 / Status**: the slot Android runs from, Android's DSU state, `boot_b`'s size, whether a backup and a loader
-  file are there, and whether `boot_b` holds the loader now.
-- **备份 boot_b / Back up**: `boot_b` copied to `/sdcard/Documents/iOSBoot/boot_b-original.img` with its SHA-256;
-  done once, an existing backup is never overwritten.
-- **写入加载器 / Write the loader**: `/sdcard/Documents/iOSBoot/loader.img` (an Android boot image) written into
-  `boot_b` and read back; only with a backup there.
-- **恢复 boot_b / Restore**: the backup written back and checked.
-- **切换到 iOS / Switch to iOS**: off since 0.3.
+## How it works
 
-Why the switch is off: 0.2 made `boot_b` the boot slot by changing only the boot entries' flag bits in the partition
-table. This phone's bootloader (Qualcomm, UFS) also keeps the slot in every _a/_b pair's type GUIDs and in the UFS
-boot LUN: it refused slot b, its own switch back swapped the GUIDs the wrong way round, and nothing booted until the
-unit's original partition table was written back from a computer. A switch has to be the bootloader's whole one, and
-slot b's firmware is not there on the phone this is developed on. `Gpt.java`, which 0.2 used, stays in the source with
-its PC test.
+The dual boot ([docs/alioth/dualboot.md](https://github.com/xiongnemo/hakios-alioth/blob/dualboot/docs/alioth/dualboot.md),
+branch `dualboot`) keeps Android's own boot image in `boot_a` -- the same header, Magisk ramdisk and kernel -- and adds
+a small tail in the kernel's unused first page, the UEFI and the port's loader inside the kernel's slot, and the iOS
+bundle (kernel, root disk, boot arguments) in the partition's free space. Every start is Android, as before. Only a
+restart with the reason `rtc` makes the bootloader mark that one start as an alarm boot; the tail sees that and starts
+iOS instead (the system image comes from Android's DSU). Restarting iOS gives Android again. No slot switch, no
+partition table write, no other partition.
+
+## What it does
+
+Everything is a root shell command; the folder is `/sdcard/Documents/iOSBoot`.
+
+- **状态 / Status**: the slot Android runs from, whether a DSU system image is installed, what `boot_a` holds (stock, or
+  dual boot with its rules and iOS bundle -- the bundle's SHA-256 checked), the backup, the image waiting to be written.
+- **备份 boot_a / Back up**: `boot_a` copied to `boot_a-original.img` with its SHA-256; done once, never overwritten,
+  and refused when `boot_a` is a dual-boot image already. This file is what the image is built from.
+- **装上双启动 / Install the dual boot**: writes `boot_a-dualboot.img` into `boot_a` and reads it back. Only when its
+  manifest `boot_a-dualboot.json` says it was built from the backup (SHA-256), the image matches the manifest, its own
+  tail, rules and bundle check out (no forced-iOS or USB-mode test image), and `boot_a` is still the backup -- or this
+  same image with another iOS bundle, in which case only the bundle changes.
+- **启动 iOS / Start iOS**: checks what the loader will check (tail, bundle header and SHA-256) and that a DSU is
+  installed, then `svc power reboot rtc`. If the loader still cannot start iOS, it says why on the screen and the phone
+  restarts into Android 10 seconds later.
+- **恢复 boot_a / Restore**: the backup written back and checked: Android only, as before.
+- **恢复 boot_b / Restore boot_b**: for a `boot_b` backup that 0.1-0.3 left (0.4 does not use `boot_b`).
+
+## Making the image (on a PC)
+
+The image holds Apple's, Xiaomi's and Google's files, so it is never published: build it yourself from your own
+phone's `boot_a`, with hakios-alioth's `dualboot` branch (see its doc for the details):
+
+1. In the app, **备份 boot_a**, then `adb pull /sdcard/Documents/iOSBoot/boot_a-original.img`.
+2. `LOADER_BOOTPART=1 bash devices/redmi-k40/build-loader.sh` and `bash devices/redmi-k40/dualboot/build-tail.sh`.
+3. `python3 devices/redmi-k40/tools/mkdualboot.py --boot boot_a-original.img --fd devices/redmi-k40/prebuilt/SILICIUM_UEFI.fd
+   --loader out/redmi-k40/loader-bootpart.efi --tail out/redmi-k40/dualboot/tail.bin --bundle IOS-PAYLOAD.bin
+   --label "a name" -o boot_a-dualboot.img --manifest boot_a-dualboot.json`, then `dualboot/check.py` on it.
+4. `adb push boot_a-dualboot.img boot_a-dualboot.json /sdcard/Documents/iOSBoot/`, then **装上双启动** in the app.
+
+A Magisk update that patches `boot_a` again keeps the tail but drops the bundle (the app then says so, and a restart
+with `rtc` gives Android); build a new image from the new `boot_a` after restoring or backing it up again.
+
+**Undo without the app**: vol-down + power from power-off gives fastboot; `fastboot flash boot_a boot_a-original.img`
+from the PC. Only `boot_a` was ever written, so this always brings back the phone as it was.
+
+## Earlier versions
+
+0.1-0.3 put a loader image into `boot_b`, and 0.2 made `boot_b` the boot slot by changing the boot entries' flag
+bits in the partition table. This phone's bootloader (Qualcomm, UFS) also keeps the slot in every _a/_b pair's type
+GUIDs and in the UFS boot LUN: it refused slot b, its own switch back swapped the GUIDs the wrong way round, and
+nothing booted until the unit's original partition table was written back from a computer. 0.3 turned the switch
+off; 0.4 replaces that way with the dual boot. `Gpt.java`, which 0.2 used, stays in the source with its PC test.
 
 ## Install
 
-Download `iosboot-<version>.apk` from [Releases](https://github.com/xiongnemo/alioth-boot-switch/releases) and install
-it on the phone (`adb install iosboot-<version>.apk`, or open the file on the phone). Allow its root request in Magisk.
-Releases and CI builds are signed with the same key, so a newer one installs over an older one.
+Download `iosboot-<version>.apk` from [Releases](https://github.com/xiongnemo/alioth-boot-switch/releases) (or a CI
+run's artifact) and install it on the phone (`adb install iosboot-<version>.apk`, or open the file on the phone).
+Allow its root request in Magisk. Releases and CI builds are signed with the same key, so a newer one installs over
+an older one.
 
 ## Build
 
@@ -38,8 +82,13 @@ Releases and CI builds are signed with the same key, so a newer one installs ove
 artifact, `out/iosboot-<version>.apk`); a tag `v<version>` publishes it on Releases. Without the signing secrets
 (`APK_KEYSTORE_B64`, `APK_KEYSTORE_PASS`) it signs with a throwaway key.
 
-`test/GptTest.java` checks `Gpt.java` on a PC against a copy of the phone's partition tables (it writes nothing):
-`javac -d out/test src/com/anzupop/android/iosboot/Gpt.java test/GptTest.java && java -cp out/test GptTest DIR`.
+PC tests (they write nothing):
+
+- `test/DualBootTest.java` runs the app's own boot_a checks (`DualBoot.java`, `DualBootProbe.java`) on image files:
+  `javac -encoding UTF-8 -d out/test src/com/anzupop/android/iosboot/DualBoot*.java test/DualBootTest.java &&
+  java -cp out/test DualBootTest stock.img:stock boot_a-dualboot.img:dual forced.img:forced`.
+- `test/GptTest.java` checks `Gpt.java` against a copy of the phone's partition tables:
+  `javac -d out/test src/com/anzupop/android/iosboot/Gpt.java test/GptTest.java && java -cp out/test GptTest DIR`.
 
 ## Licence
 

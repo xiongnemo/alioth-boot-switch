@@ -19,7 +19,7 @@ jobs:
         env:
           APK_KEYSTORE_B64: ${{ secrets.APK_KEYSTORE_B64 }}
           APK_KEYSTORE_PASS: ${{ secrets.APK_KEYSTORE_PASS }}
-          VERSION: '0.3'
+          VERSION: '0.4'
           CODE: ${{ github.run_number }}
         run: bash build.sh
       - uses: actions/upload-artifact@v4
@@ -38,5 +38,5 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "$apk" --clobber
           else
-            gh release create "$GITHUB_REF_NAME" "$apk" --title "iOS Boot $v" --notes "Android app (root, Magisk) for the Redmi K40 / POCO F3, for hakios-alioth (https://github.com/xiongnemo/hakios-alioth). $v: status, back up / write the loader into / restore boot_b. The switch to iOS is off: it cannot start iOS yet (see the README)."
+            gh release create "$GITHUB_REF_NAME" "$apk" --title "iOS Boot $v" --notes "Android app (root, Magisk) for the Redmi K40 / POCO F3, for hakios-alioth (https://github.com/xiongnemo/hakios-alioth). $v: the untethered (dual) boot from boot_a -- back up boot_a, install a dual-boot image built from it on a PC, start iOS once (reboot rtc), restore. See the README for what was tested."
           fi
