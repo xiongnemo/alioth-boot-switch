@@ -3,10 +3,11 @@ package com.anzupop.android.iosboot;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
-import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.util.Base64;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -32,7 +33,7 @@ import static com.anzupop.android.iosboot.Lang.t;
  * Every action is a root shell command (Magisk su). The only partition written is boot_a: the dual-boot image a PC
  * built from this very boot_a (its manifest names the input's SHA-256, which must be the backup's), or the backup
  * written back. 0.1-0.3's boot_b way is gone (README); a boot_b backup they left can still be written back.
- * The screen is in Chinese or English (Lang.java): the phone's language, or the button at the top.
+ * The screen is in Chinese or English (Lang.java): the phone's language at every start; the top-right item switches.
  */
 public class MainActivity extends Activity {
     static final String DIR = "/sdcard/Documents/iOSBoot";
@@ -56,29 +57,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        // the language: the one chosen with the button, else the phone's (Lang's default)
-        final SharedPreferences prefs = getSharedPreferences("iosboot", MODE_PRIVATE);
-        String chosen = prefs.getString("lang", "");
-        if ("zh".equals(chosen) || "en".equals(chosen)) {
-            Lang.zh = "zh".equals(chosen);
-        }
-
+        Lang.follow();
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         int pad = (int) (16 * getResources().getDisplayMetrics().density);
         box.setPadding(pad, pad, pad, pad);
-
-        box.addView(button(t("English", "中文"), new Runnable() {
-            public void run() {
-                if (busy) {
-                    say(t("（先等上一个操作做完）\n", "(wait until the last action is done)\n"));
-                    return;
-                }
-                prefs.edit().putString("lang", Lang.zh ? "en" : "zh").apply();
-                Lang.zh = !Lang.zh;
-                recreate();
-            }
-        }));
 
         TextView title = new TextView(this);
         title.setText(t("iOS Boot 0.4（免电脑启动）\n只写 boot_a 一个分区：电脑上用这台手机的 boot_a 做好的双启动镜像，或者写回备份。"
@@ -172,6 +155,25 @@ public class MainActivity extends Activity {
         });
     }
 
+    /* the language: the phone's at every start (Lang); the action bar's top-right item switches it for this run */
+
+    @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        menu.add(t("English", "中文")).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+        return true;
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(MenuItem item) {
+        if (busy) {
+            say(t("（先等上一个操作做完再切换语言）\n", "(the language switches once the last action is done)\n"));
+            return true;
+        }
+        Lang.toggle();
+        recreate();
+        return true;
+    }
+
     Button button(String label, final Runnable action) {
         Button b = new Button(this);
         b.setText(label);
@@ -187,7 +189,7 @@ public class MainActivity extends Activity {
             public void run() {
                 text.append(s);
                 log.setText(text);
-                // (the newest lines in view: the log is below seven buttons)
+                // (the newest lines in view: the log is below six buttons)
                 scroll.post(new Runnable() {
                     public void run() { scroll.fullScroll(View.FOCUS_DOWN); }
                 });

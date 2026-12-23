@@ -4,9 +4,9 @@ English | [中文](README.zh.md)
 
 An Android app for the Redmi K40 / POCO F3 / Xiaomi Mi 11X: the Android side of starting
 [hakios-alioth](https://github.com/xiongnemo/hakios-alioth)'s iOS 16.5 from the phone itself, without a computer
-(the "untethered" or dual boot). It needs root (Magisk) and Android 11 or later. Its screen is in English or Chinese:
-Chinese when the phone's language is Chinese, English otherwise, and the button at the top switches (the choice is
-kept).
+(the "untethered" or dual boot). It needs root (Magisk) and Android 11 or later. Its screen is in English or Chinese,
+following the phone's language each time it starts (Chinese for Chinese, English otherwise); **English** / **中文** at
+the top right switches it while the app stays open.
 
 **Status (0.4, 2026-12-23): works on one phone** (Redmi K40, PixelOS, Magisk 31.1). With this app: the backup, the
 install of a dual-boot image built from it, a plain restart (Android with Magisk, as before), **Start iOS** (iOS came

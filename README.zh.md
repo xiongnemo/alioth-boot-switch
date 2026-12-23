@@ -4,7 +4,7 @@
 
 Redmi K40 / POCO F3 / 小米 Mi 11X 上的一个 Android 应用：不用电脑、在手机上直接启动
 [hakios-alioth](https://github.com/xiongnemo/hakios-alioth) 的 iOS 16.5（免电脑启动，也叫双启动）的 Android 这一半。
-需要 root（Magisk），Android 11 或更新。界面有中文和英文：手机语言是中文时显示中文，否则显示英文；最上面的按钮可以切换（会记住）。
+需要 root（Magisk），Android 11 或更新。界面有中文和英文：每次打开都跟着手机的语言走（中文就是中文，否则英文）；右上角的 **English** / **中文** 可以切换，应用开着时一直有效。
 
 **状态（0.4，2026-12-23）：在一台手机上能用**（Redmi K40，PixelOS，Magisk 31.1）。用这个应用做过：备份；装上用这份备份做的
 双启动镜像；普通重启（照常是 Android，Magisk 正常）；**启动 iOS**（只靠手机自己就把 iOS 带起来了，系统镜像来自 DSU）；在 iOS 里关机
